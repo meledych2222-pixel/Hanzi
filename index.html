@@ -202,6 +202,76 @@
             display: block;
         }
 
+        /* Свободная обводка пальцем поверх анимации */
+        .draw-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: auto;
+            border-radius: 1rem;
+            cursor: crosshair;
+        }
+        .draw-overlay.quiz-mode {
+            pointer-events: none;   /* в режиме проверки касания получает HanziWriter */
+        }
+        .draw-overlay canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+            display: block;
+            touch-action: none;
+        }
+        /* Слабый образец иероглифа для свободного рисования */
+        .ghost-char {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Noto Serif CJK SC', 'Songti SC', 'STSong', 'SimSun', serif;
+            font-size: 60%;
+            color: rgba(26, 26, 26, 0.10);
+            pointer-events: none;
+            z-index: 5;
+        }
+        body.mode-quiz .ghost-char {
+            display: none;
+        }
+
+        /* Переключатель режима: самому / проверка черт */
+        .mode-row {
+            display: flex;
+            gap: 0.3rem;
+            background: rgba(255, 248, 240, 0.55);
+            padding: 0.2rem;
+            border-radius: 1.1rem;
+            border: 1px solid #d6c8b4;
+        }
+        .mode-btn {
+            flex: 1;
+            background: transparent;
+            border: none;
+            border-radius: 0.85rem;
+            padding: 0.32rem 0.2rem;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #6a5f55;
+            font-family: 'Georgia', serif;
+            cursor: pointer;
+            transition: all 0.12s;
+        }
+        .mode-btn.active {
+            background: #d4b89a;
+            color: #3d3228;
+            box-shadow: 0 2px 0 #b09072;
+        }
+        .mode-quiz .progress {
+            display: none;  /* полоска прогресса нужна только при проверке черт */
+        }
+
         .info {
             display: flex;
             justify-content: space-between;
@@ -281,8 +351,26 @@
         .settings span {
             font-size: 0.65rem;
             color: #3d3228;
-            min-width: 18px;
+            min-width: 24px;
             font-weight: 700;
+        }
+        .settings .std-btn {
+            margin-left: auto;
+            background: #d6c8b4;
+            border: none;
+            border-radius: 0.8rem;
+            padding: 0.22rem 0.5rem;
+            font-size: 0.62rem;
+            font-weight: 700;
+            color: #3d3228;
+            box-shadow: 0 2px 0 #b8a898;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+            white-space: nowrap;
+        }
+        .settings .std-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
         }
 
         .controls {
@@ -599,7 +687,7 @@
         }
     </style>
 </head>
-<body>
+<body class="mode-free">
 
     <div class="app">
         <div class="topbar">
@@ -614,8 +702,15 @@
             <button id="renderBtn">✍️</button>
         </div>
 
+        <div class="mode-row">
+            <button class="mode-btn active" id="modeFreeBtn" type="button">✍️ рисовать самому</button>
+            <button class="mode-btn" id="modeQuizBtn" type="button">✅ проверка черт</button>
+        </div>
+
         <div class="writer-wrap" id="wrap">
             <div id="hw"></div>
+            <div class="ghost-char" id="ghostChar"></div>
+            <div class="draw-overlay" id="overlay"><canvas id="drawCanvas"></canvas></div>
             <div class="float-text" id="float"></div>
         </div>
 
@@ -626,11 +721,12 @@
 
         <div class="progress"><div class="progress-fill" id="progress"></div></div>
 
-        <div class="hint" id="hint">✍️ Обводите по порядку черт</div>
+        <div class="hint" id="hint">✍️ Смотрите анимацию и рисуйте пальцем</div>
 
         <div class="settings">
             <label>⏱️ <input type="range" id="speed" min="200" max="1500" value="600"><span id="speedVal">600</span></label>
-            <label>✏️ <input type="range" id="width" min="3" max="20" value="8"><span id="widthVal">8</span></label>
+            <label>✏️ <input type="range" id="thickness" min="1.5" max="10" step="0.5" value="4"><span id="thicknessVal">4%</span></label>
+            <button class="std-btn" id="stdBtn" type="button" title="Толщина по размеру иероглифа">по размеру</button>
         </div>
 
         <div class="controls">
@@ -662,15 +758,20 @@
             <div class="modal-body" id="helpBody">
                 <div class="tab-panel active" id="tab-usage">
                     <h3>Что делает приложение</h3>
-                    <p>Тренажёр учит писать китайские иероглифы <b>в правильном порядке черт</b>. Введите один или несколько иероглифов, посмотрите анимацию и обведите их пальцем по подсказкам.</p>
+                    <p>Тренажёр учит писать китайские иероглифы <b>в правильном порядке черт</b>. Вы сами рисуете черты пальцем, следуя анимации; можно также попросить приложение проверить каждую вашу черту.</p>
                     <h3>Как начать</h3>
                     <ol>
                         <li>В поле «Введите иероглифы» наберите, например, <code>人永和</code> (можно вставить из буфера обмена).</li>
                         <li>Нажмите <b>✍️</b> (или клавишу Enter).</li>
                         <li>Нажмите <b>▶️ анимация</b>, чтобы увидеть порядок и направление черт.</li>
-                        <li>Обводите иероглиф пальцем прямо по экрану: правильная черта засчитывается со звуком, ошибка подсвечивается <b>красным</b>, а после ошибки автоматически появляется подсказка верной черты.</li>
+                        <li>Рисуйте черты пальцем прямо по экрану, ведите линию в том же порядке и направлении, как в анимации. Вашые линии остаются на экране — вы визуально проверяете, совпадает ли их порядок с иероглифом.</li>
                         <li>Когда все черты пройдены, нажмите <b>⏭️ дальше</b> для следующего иероглифа.</li>
                     </ol>
+                    <h3>Режимы</h3>
+                    <ul class="btn-list">
+                        <li><b>✍️ рисовать самому</b> — <b>основный режим</b>: сами рисуете черты пальцем поверх слабого образа иероглифа. Какую площадь займут ваши линии, вы видите сразу.</li>
+                        <li><b>✅ проверка черт</b> — <b>дополнительная функция</b>: приложение проверяет каждую вашу черту на соответствие (верно — звук и зелёный отсчёт, ошибка — красная подсказка, после ошибки автоматически появляется верное направление).</li>
+                    </ul>
                     <h3>Кнопки</h3>
                     <ul class="btn-list">
                         <li><b>▶️ анимация</b> — показать порядок черт текущего иероглифа и озвучить его.</li>
@@ -683,9 +784,9 @@
                     <h3>Настройки</h3>
                     <ul>
                         <li><b>⏱️ скорость</b> — пауза между чертами в анимации (200–1500 мс).</li>
-                        <li><b>✏️ толщина</b> — толщина линии, которой вы обводите (3–20).</li>
+                        <li><b>✏️ толщина</b> — толщина вашей линии в процентах от размера иероглифа (1,5–10%): линия остаётся в одинаковых пропорциях на любом экране. Кнопка <b>«по размеру»</b> сбрасывает значение к стандарту — 4% (стандартный размер, по размеру иероглифа).</li>
                     </ul>
-                    <div class="note">Подсказка: чтобы обводка была точнее, держите телефон вертикально и ведите линию от начала черты к её концу, как в анимации.</div>
+                    <div class="note">Подсказка: чтобы рисование было точнее, держите телефон вертикально и ведите линию от начала черты к её концу, как в анимации.</div>
                 </div>
 
                 <div class="tab-panel" id="tab-android">
@@ -758,6 +859,8 @@
         // ============================================================
         // ОСНОВНАЯ ЛОГИКА
         // ============================================================
+        const DEFAULT_THICKNESS_PCT = 4;   // стандарт: 4% от размера иероглифа
+        let mode = 'free';                 // 'free' — рисуем сами, 'quiz' — проверка библиотекой
         let chars = [];
         let idx = 0;
         let writer = null;
@@ -770,9 +873,13 @@
         let lastSize = 0;
         let audioCtx = null;
         let zhVoice = null;
+        let drawCtx = null;
+        let drawing = false;
 
         const $ = id => document.getElementById(id);
         const hw = $('hw');
+        const overlay = $('overlay');
+        const drawCanvas = $('drawCanvas');
         const input = $('input');
         const renderBtn = $('renderBtn');
         const label = $('label');
@@ -783,14 +890,100 @@
         const thumbs = $('thumbs');
         const speed = $('speed');
         const speedVal = $('speedVal');
-        const width = $('width');
-        const widthVal = $('widthVal');
+        const thickness = $('thickness');
+        const thicknessVal = $('thicknessVal');
+        const stdBtn = $('stdBtn');
+        const modeFreeBtn = $('modeFreeBtn');
+        const modeQuizBtn = $('modeQuizBtn');
         const animBtn = $('animBtn');
         const speakBtn = $('speakBtn');
         const allBtn = $('allBtn');
         const resetBtn = $('resetBtn');
         const nextBtn = $('nextBtn');
         const wrap = $('wrap');
+        const ghostChar = $('ghostChar');
+
+        // ============================================================
+        // РИСОВАНИЕ САМИМ СОБОЙ (основной режим)
+        // ============================================================
+        function charSize() {
+            return Math.max(150, Math.min(hw.clientWidth, hw.clientHeight));
+        }
+
+        // Толщина линии в процентах от размера иероглифа
+        function strokePx() {
+            return charSize() * ((parseFloat(thickness.value) || DEFAULT_THICKNESS_PCT) / 100);
+        }
+        // Тот же процент в координатах HanziWriter (1024 единицы на иероглиф)
+        function quizStrokeWidth() {
+            const pct = parseFloat(thickness.value) || DEFAULT_THICKNESS_PCT;
+            return Math.max(4, Math.min(120, Math.round(pct * 10.24)));
+        }
+
+        function initDraw() {
+            const rect = overlay.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            drawCanvas.width = Math.round(rect.width * dpr);
+            drawCanvas.height = Math.round(rect.height * dpr);
+            drawCanvas.style.width = rect.width + 'px';
+            drawCanvas.style.height = rect.height + 'px';
+            drawCtx = drawCanvas.getContext('2d');
+            drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawCtx.lineCap = 'round';
+            drawCtx.lineJoin = 'round';
+            drawCtx.strokeStyle = '#2563eb';
+            drawCtx.shadowColor = 'rgba(37, 99, 235, 0.22)';
+            drawCtx.shadowBlur = 3;
+        }
+
+        function clearDraw() {
+            if (drawCtx) {
+                drawCtx.clearRect(0, 0, drawCanvas.clientWidth, drawCanvas.clientHeight);
+            }
+        }
+
+        function getPos(e) {
+            const rect = drawCanvas.getBoundingClientRect();
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        }
+
+        function startDraw(e) {
+            if (mode !== 'free') return;
+            e.preventDefault();
+            try { drawCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+            drawing = true;
+            if (!drawCtx) initDraw();
+            const p = getPos(e);
+            drawCtx.lineWidth = strokePx();
+            drawCtx.beginPath();
+            drawCtx.moveTo(p.x, p.y);
+            drawCtx.lineTo(p.x + 0.01, p.y + 0.01); // точка при коротком касании
+            drawCtx.stroke();
+            drawCtx.beginPath();
+            drawCtx.moveTo(p.x, p.y);
+        }
+
+        function moveDraw(e) {
+            if (!drawing || mode !== 'free') return;
+            e.preventDefault();
+            if (!drawCtx) initDraw();
+            const p = getPos(e);
+            drawCtx.lineWidth = strokePx();
+            drawCtx.lineTo(p.x, p.y);
+            drawCtx.stroke();
+            drawCtx.beginPath();
+            drawCtx.moveTo(p.x, p.y);
+        }
+
+        function endDraw() {
+            drawing = false;
+        }
+
+        drawCanvas.addEventListener('pointerdown', startDraw);
+        drawCanvas.addEventListener('pointermove', moveDraw);
+        drawCanvas.addEventListener('pointerup', endDraw);
+        drawCanvas.addEventListener('pointercancel', endDraw);
+        drawCanvas.addEventListener('lostpointercapture', endDraw);
 
         // ============================================================
         // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -884,19 +1077,20 @@
             } catch (e) {}
         }
 
-        function writerOptions(size, delay, w) {
+        function writerOptions(size, delay) {
             return {
                 width: size,
                 height: size,
                 padding: 15,
                 showOutline: true,
+                showCharacter: false,
                 strokeAnimationSpeed: 1.2,
                 delayBetweenStrokes: delay,
-                tolerance: 0.14,
-                drawingWidth: Math.max(3, Math.min(14, w)),
-                showCharacter: false,
+                leniency: 1.4,
+                drawingWidth: quizStrokeWidth(),
                 highlightColor: '#c0392b',
-                outlineColor: '#d6c8b4',
+                outlineColor: '#c9b9a3',
+                strokeColor: '#1a1a1a',
                 drawingColor: '#2563eb',
                 showHintAfterMisses: 1,
                 highlightOnComplete: true
@@ -937,12 +1131,13 @@
         }
 
         // ============================================================
-        // ВИКТОРИНА (обводка пальцем с проверкой черт)
+        // ДОП. ФУНКЦИЯ: ПРОВЕРКА ПОРЯДКА ЧЕРТ (библиотека)
         // ============================================================
         function startQuiz(seq) {
-            if (!writer || !ready || seq !== loadSeq) return;
+            if (mode !== 'quiz' || !writer || !ready || seq !== loadSeq) return;
             writer.quiz({
-                tolerance: 0.14,
+                leniency: 1.4,
+                drawingWidth: quizStrokeWidth(),
                 showHintAfterMisses: 1,
                 highlightOnComplete: true,
                 onCorrectStroke: function(s) {
@@ -974,6 +1169,27 @@
         }
 
         // ============================================================
+        // ПЕРЕКЛЮЧЕНИЕ РЕЖИМА
+        // ============================================================
+        function setMode(next) {
+            if (mode === next) return;
+            mode = next;
+            document.body.classList.toggle('mode-free', mode === 'free');
+            document.body.classList.toggle('mode-quiz', mode === 'quiz');
+            overlay.classList.toggle('quiz-mode', mode === 'quiz');
+            modeFreeBtn.classList.toggle('active', mode === 'free');
+            modeQuizBtn.classList.toggle('active', mode === 'quiz');
+            clearDraw();
+            if (chars[idx]) {
+                loadChar(chars[idx]);
+            } else {
+                hint.textContent = mode === 'free'
+                    ? '✍️ Смотрите анимацию и рисуйте пальцем'
+                    : '✅ Введите иероглифы для проверки черт';
+            }
+        }
+
+        // ============================================================
         // ЗАГРУЗКА ИЕРОГЛИФА
         // ============================================================
         function loadChar(ch, skipQuiz) {
@@ -983,6 +1199,7 @@
             }
             const seq = ++loadSeq;
             stopWriter();
+            clearDraw();
             writer = null;
             ready = false;
             animating = false;
@@ -994,15 +1211,16 @@
             hint.style.color = '#7a6f65';
             progress.style.width = '0%';
             hw.innerHTML = '';
+            ghostChar.textContent = ch;
 
-            const size = Math.max(150, Math.min(hw.clientWidth, hw.clientHeight));
+            const size = charSize();
             lastSize = size;
+            initDraw();
             const delay = parseInt(speed.value) || 600;
-            const w = parseInt(width.value) || 8;
 
             return new Promise(resolve => {
                 try {
-                    const current = HanziWriter.create('hw', ch, writerOptions(size, delay, w));
+                    const current = HanziWriter.create('hw', ch, writerOptions(size, delay));
                     writer = current;
 
                     current.getCharacterData()
@@ -1014,12 +1232,14 @@
                             label.textContent = `${ch} · ${total} штр.`;
                             hint.textContent = skipQuiz
                                 ? '🎬 Показ порядка черт...'
-                                : '✍️ Обводите по порядку черт';
+                                : (mode === 'free'
+                                    ? '✍️ Смотрите анимацию и рисуйте пальцем'
+                                    : '✅ Обводите по порядку черт');
                             hint.style.color = '#7a6f65';
                             updateThumbs();
                             if (skipQuiz) {
                                 speak(ch);
-                            } else {
+                            } else if (mode === 'quiz') {
                                 startQuiz(seq);
                             }
                             resolve();
@@ -1056,11 +1276,13 @@
                     setTimeout(() => {
                         if (seq !== loadSeq) return;
                         animating = false;
-                        showFloat('🔄 Теперь обводите сами');
-                        hint.textContent = '✍️ Обводите по порядку черт';
+                        showFloat('🔄 Теперь рисуйте сами');
+                        hint.textContent = mode === 'free'
+                            ? '✍️ Рисуйте пальцем по порядку черт'
+                            : '✍️ Обводите по порядку черт';
                         hint.style.color = '#7a6f65';
-                        // animateCharacter внутри отменяет викторину — запускаем её заново
-                        startQuiz(seq);
+                        // animateCharacter внутри отменяет викторину — в режиме проверки запускаем снова
+                        if (mode === 'quiz') startQuiz(seq);
                     }, 400);
                 }
             });
@@ -1078,6 +1300,7 @@
             if (!chars[idx]) { showFloat('⚠️ Введите иероглифы'); return; }
             stopWriter();
             animating = false;
+            clearDraw();
             loadChar(chars[idx]);
             showFloat('⟲ Сброс');
         }
@@ -1157,6 +1380,7 @@
             if (window.speechSynthesis) window.speechSynthesis.cancel();
             stopWriter();
             animating = false;
+            clearDraw();
             if (chars[idx]) loadChar(chars[idx]);
             updateThumbs();
             if (notify) showFloat('⏹️ Остановлено');
@@ -1186,11 +1410,18 @@
             speedVal.textContent = this.value;
             if (writer && writer._options) writer._options.delayBetweenStrokes = parseInt(this.value) || 600;
         };
-        width.oninput = function() { widthVal.textContent = this.value; };
-        width.onchange = function() {
-            if (writer && ready && !animating && !playingAll && chars[idx]) loadChar(chars[idx]);
+        thickness.oninput = function() {
+            thicknessVal.textContent = parseFloat(this.value) + '%';
+            if (writer && writer._options) writer._options.drawingWidth = quizStrokeWidth();
+        };
+        stdBtn.onclick = function() {
+            thickness.value = String(DEFAULT_THICKNESS_PCT);
+            thickness.oninput();
+            showFloat('✏️ По размеру иероглифа');
         };
 
+        modeFreeBtn.onclick = () => setMode('free');
+        modeQuizBtn.onclick = () => setMode('quiz');
         animBtn.onclick = animateChar;
         speakBtn.onclick = speakCurrent;
         allBtn.onclick = playAll;
@@ -1205,18 +1436,24 @@
         idx = 0;
         // Показываем подсказку вместо загрузки образца
         hw.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:1.2rem;color:#8a7a6a;text-align:center;padding:1rem;">Введите иероглифы<br>и нажмите ✍️</div>';
+        ghostChar.textContent = '';
         label.textContent = 'Введите иероглифы';
         status.textContent = '✍️';
-        hint.textContent = 'Введите текст и нажмите ✍️';
+        hint.textContent = '✍️ Смотрите анимацию и рисуйте пальцем';
         updateThumbs();
+        initDraw();
 
         let resizeTimer;
         window.onresize = function() {
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => {
-                const size = Math.max(150, Math.min(hw.clientWidth, hw.clientHeight));
-                if (size !== lastSize && writer && !animating && !playingAll && chars.length > 0) {
-                    loadChar(chars[idx]);
+                const size = charSize();
+                if (size !== lastSize) {
+                    if (writer && !animating && !playingAll && chars.length > 0) {
+                        loadChar(chars[idx]);
+                    } else {
+                        initDraw();
+                    }
                 }
             }, 300);
         };
