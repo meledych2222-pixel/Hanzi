@@ -202,25 +202,6 @@
             display: block;
         }
 
-        .draw-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: 20;
-            pointer-events: auto;
-            border-radius: 1rem;
-            cursor: crosshair;
-        }
-        .draw-overlay canvas {
-            width: 100%;
-            height: 100%;
-            border-radius: 1rem;
-            display: block;
-            touch-action: none;
-        }
-
         .info {
             display: flex;
             justify-content: space-between;
@@ -635,7 +616,6 @@
 
         <div class="writer-wrap" id="wrap">
             <div id="hw"></div>
-            <div class="draw-overlay" id="overlay"><canvas id="canvas"></canvas></div>
             <div class="float-text" id="float"></div>
         </div>
 
@@ -688,7 +668,7 @@
                         <li>В поле «Введите иероглифы» наберите, например, <code>人永和</code> (можно вставить из буфера обмена).</li>
                         <li>Нажмите <b>✍️</b> (или клавишу Enter).</li>
                         <li>Нажмите <b>▶️ анимация</b>, чтобы увидеть порядок и направление черт.</li>
-                        <li>Обводите иероглиф пальцем прямо по экрану: правильная черта засчитывается со звуком, ошибка подсвечивается <b>красным</b>.</li>
+                        <li>Обводите иероглиф пальцем прямо по экрану: правильная черта засчитывается со звуком, ошибка подсвечивается <b>красным</b>, а после ошибки автоматически появляется подсказка верной черты.</li>
                         <li>Когда все черты пройдены, нажмите <b>⏭️ дальше</b> для следующего иероглифа.</li>
                     </ol>
                     <h3>Кнопки</h3>
@@ -786,16 +766,13 @@
         let total = 0;
         let ready = false;
         let playingAll = false;
-        let drawCtx = null;
-        let drawing = false;
-        let lx = 0,
-            ly = 0;
+        let loadSeq = 0;          // защита от устаревших асинхронных колбэков
+        let lastSize = 0;
         let audioCtx = null;
+        let zhVoice = null;
 
         const $ = id => document.getElementById(id);
         const hw = $('hw');
-        const overlay = $('overlay');
-        const canvas = $('canvas');
         const input = $('input');
         const renderBtn = $('renderBtn');
         const label = $('label');
@@ -816,83 +793,7 @@
         const wrap = $('wrap');
 
         // ============================================================
-        // РИСОВАНИЕ
-        // ============================================================
-        function initDraw() {
-            const rect = overlay.getBoundingClientRect();
-            const dpr = window.devicePixelRatio || 1;
-            canvas.width = rect.width * dpr;
-            canvas.height = rect.height * dpr;
-            canvas.style.width = rect.width + 'px';
-            canvas.style.height = rect.height + 'px';
-            const ctx = canvas.getContext('2d');
-            ctx.scale(dpr, dpr);
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            return ctx;
-        }
-
-        function getPos(e) {
-            const rect = canvas.getBoundingClientRect();
-            const t = e.touches ? e.touches[0] : e;
-            return { x: t.clientX - rect.left, y: t.clientY - rect.top };
-        }
-
-        function startDraw(e) {
-            e.preventDefault();
-            drawing = true;
-            const p = getPos(e);
-            lx = p.x;
-            ly = p.y;
-            if (!drawCtx) drawCtx = initDraw();
-            drawCtx.beginPath();
-            drawCtx.moveTo(lx, ly);
-        }
-
-        function moveDraw(e) {
-            if (!drawing) return;
-            e.preventDefault();
-            const p = getPos(e);
-            if (!drawCtx) drawCtx = initDraw();
-            const w = parseInt(width.value) || 8;
-            drawCtx.lineWidth = w;
-            drawCtx.strokeStyle = '#2563eb';
-            drawCtx.shadowColor = 'rgba(37,99,235,0.3)';
-            drawCtx.shadowBlur = 4;
-            drawCtx.lineTo(p.x, p.y);
-            drawCtx.stroke();
-            drawCtx.beginPath();
-            drawCtx.moveTo(p.x, p.y);
-            lx = p.x;
-            ly = p.y;
-        }
-
-        function endDraw(e) {
-            if (drawing) {
-                drawing = false;
-                if (drawCtx) { drawCtx.closePath();
-                    drawCtx.shadowBlur = 0; }
-            }
-        }
-
-        canvas.addEventListener('touchstart', startDraw, { passive: false });
-        canvas.addEventListener('touchmove', moveDraw, { passive: false });
-        canvas.addEventListener('touchend', endDraw, { passive: false });
-        canvas.addEventListener('touchcancel', endDraw, { passive: false });
-        canvas.addEventListener('mousedown', startDraw);
-        canvas.addEventListener('mousemove', moveDraw);
-        canvas.addEventListener('mouseup', endDraw);
-        canvas.addEventListener('mouseleave', endDraw);
-
-        function clearDraw() {
-            if (drawCtx) {
-                const r = canvas.getBoundingClientRect();
-                drawCtx.clearRect(0, 0, r.width, r.height);
-            }
-        }
-
-        // ============================================================
-        // ОСНОВНЫЕ ФУНКЦИИ
+        // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
         // ============================================================
         function showFloat(text) {
             float.textContent = text;
@@ -901,13 +802,27 @@
             float.classList.add('show');
         }
 
-        function speak(ch) {
+        function loadVoices() {
             if (!window.speechSynthesis) return;
-            window.speechSynthesis.cancel();
-            const u = new SpeechSynthesisUtterance(ch);
-            u.lang = 'zh-CN';
-            u.rate = 0.7;
-            window.speechSynthesis.speak(u);
+            const voices = window.speechSynthesis.getVoices() || [];
+            zhVoice = voices.find(v => /^zh[-_]?CN/i.test(v.lang)) ||
+                      voices.find(v => /^zh/i.test(v.lang)) || null;
+        }
+        if (window.speechSynthesis) {
+            loadVoices();
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+
+        function speak(ch) {
+            if (!window.speechSynthesis || !ch) return;
+            try {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(ch);
+                u.lang = 'zh-CN';
+                if (zhVoice) u.voice = zhVoice;
+                u.rate = 0.7;
+                window.speechSynthesis.speak(u);
+            } catch (e) {}
         }
 
         function playSound(type) {
@@ -957,117 +872,169 @@
             } catch (e) {}
         }
 
+        // Полная остановка анимации и викторины HanziWriter 3.5
+        function stopWriter() {
+            if (!writer) return;
+            try { if (typeof writer.cancelQuiz === 'function') writer.cancelQuiz(); } catch (e) {}
+            try { if (typeof writer.pauseAnimation === 'function') writer.pauseAnimation(); } catch (e) {}
+            try {
+                if (writer._renderState && typeof writer._renderState.cancelAll === 'function') {
+                    writer._renderState.cancelAll();
+                }
+            } catch (e) {}
+        }
+
+        function writerOptions(size, delay, w) {
+            return {
+                width: size,
+                height: size,
+                padding: 15,
+                showOutline: true,
+                strokeAnimationSpeed: 1.2,
+                delayBetweenStrokes: delay,
+                tolerance: 0.14,
+                drawingWidth: Math.max(3, Math.min(14, w)),
+                showCharacter: false,
+                highlightColor: '#c0392b',
+                outlineColor: '#d6c8b4',
+                drawingColor: '#2563eb',
+                showHintAfterMisses: 1,
+                highlightOnComplete: true
+            };
+        }
+
+        function showFallback(ch, st, lbl, h) {
+            ready = false;
+            status.textContent = st;
+            status.className = 'status error';
+            label.textContent = lbl;
+            hint.textContent = h;
+            hint.style.color = '#8a4a2a';
+            const fb = document.createElement('div');
+            fb.style.cssText =
+                'width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:4rem;color:#8a7a6a;';
+            fb.textContent = ch;
+            hw.appendChild(fb);
+            updateThumbs();
+        }
+
         function updateThumbs(playing) {
             thumbs.innerHTML = '';
             chars.forEach((ch, i) => {
                 const el = document.createElement('div');
                 el.className = 'thumb' + (i === idx ? ' active' : '') + (i === playing ? ' playing' : '');
-                el.innerHTML = `<span class="num">${i+1}</span><span class="char">${ch}</span>`;
-                el.onclick = () => { if (!playingAll) { idx = i;
-                        loadChar(ch); } };
+                const num = document.createElement('span');
+                num.className = 'num';
+                num.textContent = String(i + 1);
+                const chr = document.createElement('span');
+                chr.className = 'char';
+                chr.textContent = ch;
+                el.appendChild(num);
+                el.appendChild(chr);
+                el.onclick = () => { if (!playingAll) { idx = i; loadChar(ch); } };
                 thumbs.appendChild(el);
+            });
+        }
+
+        // ============================================================
+        // ВИКТОРИНА (обводка пальцем с проверкой черт)
+        // ============================================================
+        function startQuiz(seq) {
+            if (!writer || !ready || seq !== loadSeq) return;
+            writer.quiz({
+                tolerance: 0.14,
+                showHintAfterMisses: 1,
+                highlightOnComplete: true,
+                onCorrectStroke: function(s) {
+                    if (animating || playingAll || seq !== loadSeq) return;
+                    // strokeNum — индекс только что завершённой черты (начинается с 0)
+                    done = s.strokeNum + 1;
+                    progress.style.width = (done / total * 100) + '%';
+                    playSound('ok');
+                    if (done === total) {
+                        showFloat('🎉 Отлично!');
+                        playSound('done');
+                        hint.textContent = '✅ Готово! Нажмите "дальше"';
+                        hint.style.color = '#4a6a4a';
+                    } else {
+                        hint.textContent = `✍️ Черта ${done} из ${total} — верно!`;
+                        hint.style.color = '#4a6a4a';
+                    }
+                },
+                onMistake: function() {
+                    if (animating || playingAll || seq !== loadSeq) return;
+                    playSound('err');
+                    wrap.classList.add('shake');
+                    setTimeout(() => wrap.classList.remove('shake'), 400);
+                    hint.textContent = '⚠️ Ошибка! Смотрите красную подсказку';
+                    hint.style.color = '#8a4a2a';
+                },
+                onComplete: function() {}
             });
         }
 
         // ============================================================
         // ЗАГРУЗКА ИЕРОГЛИФА
         // ============================================================
-        function loadChar(ch) {
-            if (!ch) { 
+        function loadChar(ch, skipQuiz) {
+            if (!ch) {
                 ch = '人';
                 input.value = '人';
             }
-            clearDraw();
+            const seq = ++loadSeq;
+            stopWriter();
+            writer = null;
+            ready = false;
+            animating = false;
+            done = 0;
             label.textContent = `${ch} · загрузка...`;
             status.textContent = '⏳';
             status.className = 'status';
             hint.textContent = '⏳ Загрузка...';
-            hw.innerHTML = '';
-            ready = false;
-            animating = false;
-            done = 0;
+            hint.style.color = '#7a6f65';
             progress.style.width = '0%';
+            hw.innerHTML = '';
 
             const size = Math.max(150, Math.min(hw.clientWidth, hw.clientHeight));
+            lastSize = size;
             const delay = parseInt(speed.value) || 600;
             const w = parseInt(width.value) || 8;
 
-            try {
-                writer = HanziWriter.create('hw', ch, {
-                    width: size,
-                    height: size,
-                    padding: 15,
-                    showOutline: true,
-                    strokeAnimationSpeed: 1.2,
-                    delayBetweenStrokes: delay,
-                    drawingWidth: Math.max(3, Math.min(14, w)),
-                    showCharacter: false,
-                    highlightColor: '#c0392b',
-                    outlineColor: '#d6c8b4',
-                    drawingColor: '#1a1a1a',
-                    highlightOnComplete: true
-                });
+            return new Promise(resolve => {
+                try {
+                    const current = HanziWriter.create('hw', ch, writerOptions(size, delay, w));
+                    writer = current;
 
-                writer.getCharacterData()
-                    .then(function(data) {
-                        total = data.strokes.length;
-                        ready = true;
-                        status.textContent = `✍️ ${total} штрихов`;
-                        label.textContent = `${ch} · ${total} штр.`;
-                        hint.textContent = '✍️ Обводите по порядку черт';
-                        hint.style.color = '#7a6f65';
-                        updateThumbs();
-
-                        writer.quiz({
-                            onCorrectStroke: function(s) {
-                                if (animating) return;
-                                done = s.strokeNum;
-                                progress.style.width = (done / total * 100) + '%';
-                                playSound('ok');
-                                if (done === total) {
-                                    showFloat('🎉 Отлично!');
-                                    playSound('done');
-                                    hint.textContent = '✅ Готово! Нажмите "дальше"';
-                                    hint.style.color = '#4a6a4a';
-                                }
-                            },
-                            onMistake: function() {
-                                if (animating) return;
-                                playSound('err');
-                                wrap.classList.add('shake');
-                                setTimeout(() => wrap.classList.remove('shake'), 400);
-                                hint.textContent = '⚠️ Ошибка! Смотрите красную подсказку';
-                                hint.style.color = '#8a4a2a';
-                            },
-                            onComplete: function() {}
+                    current.getCharacterData()
+                        .then(function(data) {
+                            if (seq !== loadSeq) { resolve(); return; }
+                            total = data.strokes.length;
+                            ready = true;
+                            status.textContent = `✍️ ${total} штрихов`;
+                            label.textContent = `${ch} · ${total} штр.`;
+                            hint.textContent = skipQuiz
+                                ? '🎬 Показ порядка черт...'
+                                : '✍️ Обводите по порядку черт';
+                            hint.style.color = '#7a6f65';
+                            updateThumbs();
+                            if (skipQuiz) {
+                                speak(ch);
+                            } else {
+                                startQuiz(seq);
+                            }
+                            resolve();
+                        })
+                        .catch(function() {
+                            if (seq !== loadSeq) { resolve(); return; }
+                            showFallback(ch, '❌ нет данных', `${ch} · нет данных`,
+                                '❌ Hanzi Writer не поддерживает этот иероглиф');
+                            resolve();
                         });
-                    })
-                    .catch(function(err) {
-                        status.textContent = '❌ нет данных';
-                        status.className = 'status error';
-                        label.textContent = `${ch} · нет данных`;
-                        hint.textContent = '❌ Hanzi Writer не поддерживает этот иероглиф';
-                        hint.style.color = '#8a4a2a';
-                        const fb = document.createElement('div');
-                        fb.style.cssText =
-                            'width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:4rem;color:#8a7a6a;';
-                        fb.textContent = ch;
-                        hw.appendChild(fb);
-                        updateThumbs();
-                    });
-
-            } catch (e) {
-                status.textContent = '❌ ошибка';
-                status.className = 'status error';
-                label.textContent = `${ch} · ошибка`;
-                hint.textContent = '❌ Ошибка загрузки';
-                hint.style.color = '#8a4a2a';
-                const fb = document.createElement('div');
-                fb.style.cssText =
-                    'width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:4rem;color:#8a7a6a;';
-                fb.textContent = ch;
-                hw.appendChild(fb);
-            }
+                } catch (e) {
+                    showFallback(ch, '❌ ошибка', `${ch} · ошибка`, '❌ Ошибка загрузки');
+                    resolve();
+                }
+            });
         }
 
         // ============================================================
@@ -1077,45 +1044,52 @@
             if (!writer || !ready) { showFloat('⏳ Подождите...'); return; }
             if (animating) return;
             if (playingAll) { showFloat('⏹️ Сначала остановите "все"'); return; }
+            const seq = loadSeq;
             animating = true;
+            done = 0;
+            progress.style.width = '0%';
             hint.textContent = '🎬 Анимация...';
             hint.style.color = '#8a4a2a';
             speak(chars[idx]);
             writer.animateCharacter({
                 onComplete: function() {
                     setTimeout(() => {
+                        if (seq !== loadSeq) return;
                         animating = false;
                         showFloat('🔄 Теперь обводите сами');
                         hint.textContent = '✍️ Обводите по порядку черт';
                         hint.style.color = '#7a6f65';
-                    }, 500);
+                        // animateCharacter внутри отменяет викторину — запускаем её заново
+                        startQuiz(seq);
+                    }, 400);
                 }
             });
         }
 
         function speakCurrent() {
-            if (chars[idx]) { speak(chars[idx]);
-                showFloat(`🔊 ${chars[idx]}`); }
+            if (chars[idx]) {
+                speak(chars[idx]);
+                showFloat(`🔊 ${chars[idx]}`);
+            }
         }
 
         function resetChar() {
-            if (writer) writer.cancelAnimation();
-            if (playingAll) stopAll();
+            if (playingAll) stopAll(false);
+            if (!chars[idx]) { showFloat('⚠️ Введите иероглифы'); return; }
+            stopWriter();
             animating = false;
-            clearDraw();
-            if (chars[idx]) loadChar(chars[idx]);
+            loadChar(chars[idx]);
             showFloat('⟲ Сброс');
         }
 
         function nextChar() {
             if (playingAll) { showFloat('⏹️ Сначала остановите "все"'); return; }
-            if (chars.length === 0) { 
+            if (chars.length === 0) {
                 input.value = '人';
                 chars = ['人'];
-                idx = 0; 
+                idx = 0;
             }
             idx = (idx + 1) % chars.length;
-            clearDraw();
             loadChar(chars[idx]);
             showFloat(`📖 ${chars[idx]}`);
             updateThumbs();
@@ -1126,10 +1100,10 @@
         // ============================================================
         async function playAll() {
             if (playingAll) { stopAll(); return; }
-            if (chars.length === 0) { 
+            if (chars.length === 0) {
                 input.value = '人';
                 chars = ['人'];
-                idx = 0; 
+                idx = 0;
             }
 
             playingAll = true;
@@ -1142,76 +1116,80 @@
                 const ch = chars[i];
                 updateThumbs(i);
 
-                await new Promise((resolve) => {
-                    loadChar(ch);
-                    const check = setInterval(() => {
-                        if (ready || status.textContent.includes('нет данных') || status.textContent
-                            .includes('ошибка')) {
-                            clearInterval(check);
-                            speak(ch);
-                            showFloat(`📖 ${ch}`);
-                            resolve();
-                        }
-                    }, 100);
-                    setTimeout(() => { clearInterval(check);
-                        resolve(); }, 3000);
-                });
+                await Promise.race([
+                    loadChar(ch, true),
+                    new Promise(r => setTimeout(r, 3000))
+                ]);
+                if (!playingAll) break;
 
-                if (writer && ready) {
-                    await new Promise((resolve) => {
+                const w = writer;
+                const seq = loadSeq;
+                if (w && ready) {
+                    await new Promise(resolve => {
                         animating = true;
-                        writer.animateCharacter({
+                        w.animateCharacter({
                             onComplete: () => {
                                 animating = false;
                                 setTimeout(resolve, 200);
                             }
-                                   });
+                        });
                     });
                 }
+                if (!playingAll || seq !== loadSeq) break;
 
                 await new Promise(r => setTimeout(r, parseInt(speed.value) * 0.3 + 200));
-                if (!playingAll) break;
             }
 
-            playingAll = false;
-            allBtn.textContent = '🎬 все';
-            allBtn.className = 'btn btn-all';
-            showFloat('🎉 Все иероглифы показаны!');
-            updateThumbs();
+            if (playingAll) {
+                playingAll = false;
+                allBtn.textContent = '🎬 все';
+                allBtn.className = 'btn btn-all';
+                loadChar(chars[idx]);
+                showFloat('🎉 Все иероглифы показаны!');
+                updateThumbs();
+            }
         }
 
-        function stopAll() {
+        function stopAll(notify = true) {
             playingAll = false;
             allBtn.textContent = '🎬 все';
             allBtn.className = 'btn btn-all';
-            if (writer) writer.cancelAnimation();
-            window.speechSynthesis.cancel();
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            stopWriter();
+            animating = false;
+            if (chars[idx]) loadChar(chars[idx]);
             updateThumbs();
-            showFloat('⏹️ Остановлено');
+            if (notify) showFloat('⏹️ Остановлено');
         }
 
         // ============================================================
         // ОБРАБОТЧИКИ
         // ============================================================
         renderBtn.onclick = function() {
-            if (playingAll) stopAll();
-            const text = input.value.trim() || '';
+            if (playingAll) stopAll(false);
+            const text = input.value.replace(/\s+/g, '');
             if (text === '') {
                 showFloat('⚠️ Введите иероглифы');
                 return;
             }
-            chars = text.split('');
+            input.value = text;
+            chars = Array.from(text);
             idx = 0;
-            clearDraw();
-            if (chars.length) { loadChar(chars[0]);
-                showFloat(`📖 ${chars[0]}`);
-                updateThumbs(); }
+            loadChar(chars[0]);
+            showFloat(`📖 ${chars[0]}`);
+            updateThumbs();
         };
 
         input.onkeydown = function(e) { if (e.key === 'Enter') renderBtn.click(); };
 
-        speed.oninput = function() { speedVal.textContent = this.value; };
+        speed.oninput = function() {
+            speedVal.textContent = this.value;
+            if (writer && writer._options) writer._options.delayBetweenStrokes = parseInt(this.value) || 600;
+        };
         width.oninput = function() { widthVal.textContent = this.value; };
+        width.onchange = function() {
+            if (writer && ready && !animating && !playingAll && chars[idx]) loadChar(chars[idx]);
+        };
 
         animBtn.onclick = animateChar;
         speakBtn.onclick = speakCurrent;
@@ -1232,14 +1210,14 @@
         hint.textContent = 'Введите текст и нажмите ✍️';
         updateThumbs();
 
-        setTimeout(() => { drawCtx = initDraw(); }, 100);
-
         let resizeTimer;
         window.onresize = function() {
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => {
-                if (writer && !animating && !playingAll && chars.length > 0) loadChar(chars[idx]);
-                drawCtx = initDraw();
+                const size = Math.max(150, Math.min(hw.clientWidth, hw.clientHeight));
+                if (size !== lastSize && writer && !animating && !playingAll && chars.length > 0) {
+                    loadChar(chars[idx]);
+                }
             }, 300);
         };
 

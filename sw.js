@@ -1,5 +1,5 @@
 /* Каллиграфия — Service Worker (PWA, офлайн-режим) */
-const SHELL_CACHE = 'hanzi-shell-v2';
+const SHELL_CACHE = 'hanzi-shell-v3';
 const DATA_CACHE = 'hanzi-data-v2';
 
 // Все пути ОТНОСИТЕЛЬНЫЕ: приложение живёт на /Hanzi/, а не в корне домена.
