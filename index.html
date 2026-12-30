@@ -2,10 +2,23 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Каллиграфия</title>
-    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js">
-    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Каллиграфия — тренажёр иероглифов</title>
+
+    <!-- PWA: установка на Android и iPhone -->
+    <meta name="theme-color" content="#1a1512">
+    <meta name="description" content="Тренажёр китайской каллиграфии с порядком черт. Устанавливается на Android и iPhone, работает без интернета.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Каллиграфия">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="icons/favicon.png">
+
+    <!-- Локальная копия библиотеки: приложение работает без интернета -->
+    <script src="vendor/hanzi-writer.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -23,7 +36,7 @@
             justify-content: center;
             align-items: center;
             font-family: 'Georgia', 'Times New Roman', serif;
-            padding: 0.4rem;
+            padding: calc(0.4rem + env(safe-area-inset-top)) calc(0.4rem + env(safe-area-inset-right)) calc(0.4rem + env(safe-area-inset-bottom)) calc(0.4rem + env(safe-area-inset-left));
             touch-action: none;
         }
         html {
@@ -33,7 +46,7 @@
         .app {
             background: #f5efe6;
             background-image: radial-gradient(circle at 30% 20%, #fcf8f2 0%, #ece3d5 100%);
-            padding: 0.6rem 0.6rem 0.8rem;
+            padding: 0.6rem 0.6rem calc(0.8rem + env(safe-area-inset-bottom));
             border-radius: 2rem;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 3px #c4b5a0 inset;
             width: 100%;
@@ -368,6 +381,218 @@
             }
         }
 
+        /* ============================================================
+           ВЕРХНЯЯ ПАНЕЛЬ И ВСТРОЕННАЯ ИНСТРУКЦИЯ
+           ============================================================ */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
+            padding: 0 0.25rem;
+        }
+        .topbar .brand {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #4a3f35;
+            letter-spacing: 0.3px;
+        }
+        .top-btn {
+            background: #d6c8b4;
+            border: none;
+            border-radius: 1rem;
+            padding: 0.28rem 0.65rem;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #3d3228;
+            box-shadow: 0 2px 0 #b8a898;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+            white-space: nowrap;
+        }
+        .top-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(20, 15, 12, 0.78);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: calc(0.8rem + env(safe-area-inset-top)) 0.8rem calc(0.8rem + env(safe-area-inset-bottom));
+        }
+        .modal-backdrop.open {
+            display: flex;
+        }
+        .modal {
+            background: #f5efe6;
+            background-image: radial-gradient(circle at 30% 10%, #fcf8f2 0%, #ece3d5 100%);
+            border: 3px solid #c4b5a0;
+            border-radius: 1.4rem;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+            width: 100%;
+            max-width: 520px;
+            max-height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* Разрешаем прокрутку текста внутри модального окна на телефоне */
+            touch-action: pan-y;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .modal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.7rem 0.9rem 0.5rem;
+            border-bottom: 1px solid #d6c8b4;
+        }
+        .modal-head h2 {
+            font-size: 1rem;
+            color: #3d3228;
+        }
+        .modal-close {
+            background: #d6c8b4;
+            border: none;
+            border-radius: 0.8rem;
+            width: 2rem;
+            height: 2rem;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #3d3228;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+        }
+        .modal-tabs {
+            display: flex;
+            gap: 0.25rem;
+            padding: 0.45rem 0.6rem;
+            border-bottom: 1px solid #d6c8b4;
+            flex-wrap: wrap;
+        }
+        .tab {
+            flex: 1;
+            min-width: 70px;
+            background: rgba(214, 200, 180, 0.45);
+            border: none;
+            border-radius: 0.75rem;
+            padding: 0.35rem 0.2rem;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #5a4f44;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+        }
+        .tab.active {
+            background: #8a7a6a;
+            color: #fff8ee;
+            box-shadow: 0 2px 0 #5f5245;
+        }
+        .modal-body {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            touch-action: pan-y;
+            padding: 0.75rem 1rem;
+            font-size: 0.82rem;
+            line-height: 1.5;
+            color: #3d3228;
+            flex: 1;
+        }
+        .tab-panel {
+            display: none;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+        .modal-body h3 {
+            font-size: 0.9rem;
+            margin: 0.8rem 0 0.35rem;
+            color: #2f261e;
+        }
+        .modal-body h3:first-child {
+            margin-top: 0;
+        }
+        .modal-body p {
+            margin: 0 0 0.5rem;
+        }
+        .modal-body ol,
+        .modal-body ul {
+            margin: 0 0 0.7rem;
+            padding-left: 1.25rem;
+        }
+        .modal-body li {
+            margin-bottom: 0.35rem;
+        }
+        .modal-body b {
+            color: #2a2018;
+        }
+        .modal-body code {
+            background: #e6dac9;
+            padding: 0.05rem 0.3rem;
+            border-radius: 0.3rem;
+            font-size: 0.78rem;
+            word-break: break-all;
+        }
+        .note {
+            background: rgba(212, 184, 154, 0.32);
+            border-left: 3px solid #b09072;
+            border-radius: 0.4rem;
+            padding: 0.5rem 0.65rem;
+            margin: 0.6rem 0;
+            font-size: 0.78rem;
+        }
+        .btn-list {
+            list-style: none;
+            padding-left: 0 !important;
+        }
+        .btn-list li {
+            padding: 0.3rem 0;
+            border-bottom: 1px dashed #d6c8b4;
+        }
+        .btn-list li:last-child {
+            border-bottom: none;
+        }
+        .modal-foot {
+            padding: 0.55rem 0.9rem calc(0.65rem + env(safe-area-inset-bottom));
+            border-top: 1px solid #d6c8b4;
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .modal-foot > div {
+            width: 100%;
+        }
+        .install-btn {
+            width: 100%;
+            background: #8fb88a;
+            color: #1f2a1c;
+            border: none;
+            border-radius: 0.9rem;
+            padding: 0.55rem 0.4rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            font-family: 'Georgia', serif;
+            box-shadow: 0 3px 0 #5f7a5a;
+            cursor: pointer;
+        }
+        .install-btn:active {
+            transform: translateY(3px);
+            box-shadow: none;
+        }
+        .install-status {
+            font-size: 0.72rem;
+            color: #6a5f55;
+            text-align: center;
+            margin: 0 0 0.45rem;
+            min-height: 0.9em;
+        }
+
         @media (max-width: 400px) {
             .app {
                 padding: 0.4rem;
@@ -396,6 +621,11 @@
 <body>
 
     <div class="app">
+        <div class="topbar">
+            <span class="brand">🖌️ Каллиграфия</span>
+            <button class="top-btn" id="helpBtn" type="button">ℹ️ инструкция</button>
+        </div>
+
         <div class="thumbnails" id="thumbs"></div>
 
         <div class="input-row">
@@ -432,6 +662,118 @@
         </div>
     </div>
 
+    <!-- ============================================================
+         ВСТРОЕННАЯ ИНСТРУКЦИЯ (открывается кнопкой «ℹ️ инструкция»)
+         ============================================================ -->
+    <div class="modal-backdrop" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <div class="modal">
+            <div class="modal-head">
+                <h2 id="helpTitle">📖 Инструкция</h2>
+                <button class="modal-close" id="closeHelpBtn" type="button" aria-label="Закрыть">✕</button>
+            </div>
+
+            <div class="modal-tabs">
+                <button class="tab active" data-tab="usage" type="button">✍️ Как пользоваться</button>
+                <button class="tab" data-tab="android" type="button">🤖 Android</button>
+                <button class="tab" data-tab="iphone" type="button">🍎 iPhone</button>
+                <button class="tab" data-tab="offline" type="button">📴 Офлайн / помочь</button>
+            </div>
+
+            <div class="modal-body" id="helpBody">
+                <div class="tab-panel active" id="tab-usage">
+                    <h3>Что делает приложение</h3>
+                    <p>Тренажёр учит писать китайские иероглифы <b>в правильном порядке черт</b>. Введите один или несколько иероглифов, посмотрите анимацию и обведите их пальцем по подсказкам.</p>
+                    <h3>Как начать</h3>
+                    <ol>
+                        <li>В поле «Введите иероглифы» наберите, например, <code>人永和</code> (можно вставить из буфера обмена).</li>
+                        <li>Нажмите <b>✍️</b> (или клавишу Enter).</li>
+                        <li>Нажмите <b>▶️ анимация</b>, чтобы увидеть порядок и направление черт.</li>
+                        <li>Обводите иероглиф пальцем прямо по экрану: правильная черта засчитывается со звуком, ошибка подсвечивается <b>красным</b>.</li>
+                        <li>Когда все черты пройдены, нажмите <b>⏭️ дальше</b> для следующего иероглифа.</li>
+                    </ol>
+                    <h3>Кнопки</h3>
+                    <ul class="btn-list">
+                        <li><b>▶️ анимация</b> — показать порядок черт текущего иероглифа и озвучить его.</li>
+                        <li><b>🔊 озвучка</b> — произнести иероглиф на китайском (нужен голос zh-CN в системе).</li>
+                        <li><b>🎬 все</b> — показать анимацию всех введённых иероглифов подряд; повторное нажатие останавливает.</li>
+                        <li><b>⟲ сброс</b> — очистить ваши линии и начать иероглиф заново.</li>
+                        <li><b>⏭️ дальше</b> — перейти к следующему иероглифу (по кругу).</li>
+                        <li>Верхние миниатюры — быстрый переход к любому иероглифу из списка.</li>
+                    </ul>
+                    <h3>Настройки</h3>
+                    <ul>
+                        <li><b>⏱️ скорость</b> — пауза между чертами в анимации (200–1500 мс).</li>
+                        <li><b>✏️ толщина</b> — толщина линии, которой вы обводите (3–20).</li>
+                    </ul>
+                    <div class="note">Подсказка: чтобы обводка была точнее, держите телефон вертикально и ведите линию от начала черты к её концу, как в анимации.</div>
+                </div>
+
+                <div class="tab-panel" id="tab-android">
+                    <h3>Установка на Android (Chrome / Edge)</h3>
+                    <ol>
+                        <li>Откройте приложение в <b>Chrome</b> по ссылке:<br><code>https://meledych2222-pixel.github.io/Hanzi/</code></li>
+                        <li>Дождитесь полной загрузки страницы (нужен интернет при первом открытии).</li>
+                        <li>Нажмите меню <b>⋮</b> в правом верхнем углу браузера.</li>
+                        <li>Выберите <b>«Установить приложение»</b> (на некоторых версиях — «Добавить на главный экран» → «Установить»).</li>
+                        <li>Подтвердите <b>«Установить»</b>. Иконка «Каллиграфия» появится на главном экране и в меню приложений.</li>
+                    </ol>
+                    <p>Также Chrome может сам показать баннер «Установить приложение». Если кнопка появилась — нажмите <b>«📲 Установить приложение»</b> внизу этого окна.</p>
+                    <div class="note">Приложение открывается без адресной строки, на весь экран, и работает офлайн. Для обновления просто откройте его с интернетом.</div>
+                    <h3>Если пункт «Установить» не появляется</h3>
+                    <ul>
+                        <li>Проверьте, что сайт открыт по <b>https://</b>, а не через локальный файл.</li>
+                        <li>Убедитесь, что в браузере не включён режим инкогнито.</li>
+                        <li>Проверьте запреты установки в настройках Chrome: «Настройки → Сайты → Дополнительные настройки сайтов → Установка приложений».</li>
+                        <li>Обновите страницу и подождите 2–3 секунды, пока зарегистрируется офлайн-режим.</li>
+                    </ul>
+                </div>
+
+                <div class="tab-panel" id="tab-iphone">
+                    <h3>Установка на iPhone / iPad (Safari)</h3>
+                    <p>На iOS приложение добавляется на главный экран через меню «Поделиться». Это делается <b>только в Safari</b> — Chrome, Firefox и браузеры соцсетей не умеют создавать иконку на домашнем экране.</p>
+                    <ol>
+                        <li>Откройте ссылку в <b>Safari</b>:<br><code>https://meledych2222-pixel.github.io/Hanzi/</code></li>
+                        <li>Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх ⬆️) в нижней панели Safari.</li>
+                        <li>Прокрутите список вниз и выберите <b>«На экран «Домой»»</b> (Add to Home Screen).</li>
+                        <li>При желании измените название и нажмите <b>«Добавить»</b> справа сверху.</li>
+                        <li>Иконка «Каллиграфия» появится на главном экране. Откройте её — приложение запустится на весь экран без панели Safari.</li>
+                    </ol>
+                    <div class="note">На iOS 16.4 и новее приложение может работать офлайн. Для этого первый раз откройте его с интернетом, чтобы сохранить файлы. Озвучка использует системный голос <code>zh-CN</code>: если звука нет, проверьте режим «Без звука» и наличие китайского голоса в настройках устройства.</div>
+                    <h3>Если не находится «На экран «Домой»»</h3>
+                    <ul>
+                        <li>Убедитесь, что используете именно <b>Safari</b>, а не встроенный браузер мессенджера: нажмите «⋯» → «Открыть в Safari».</li>
+                        <li>Прокрутите меню «Поделиться» вниз — пункт часто ниже списка приложений.</li>
+                        <li>На iPad кнопка «Поделиться» находится в правом верхнем углу.</li>
+                    </ul>
+                </div>
+
+                <div class="tab-panel" id="tab-offline">
+                    <h3>Работа без интернета</h3>
+                    <ul>
+                        <li>При первом открытии с интернетом браузер сохраняет само приложение, иконки, библиотеку и кэш подгруженных иероглифов.</li>
+                        <li>Далее приложение открывается и работает без сети; каждый новый иероглиф один раз подгружается из интернета и после этого тоже сохраняется.</li>
+                        <li>Совет: перед поездкой откройте нужные иероглифы онлайн, чтобы они гарантированно были в кэше.</li>
+                    </ul>
+                    <h3>Частые вопросы</h3>
+                    <ul>
+                        <li><b>«Нет данных / Hanzi Writer не поддерживает этот иероглиф»</b> — для некоторых редких знаков нет данных о чертах в базе Hanzi Writer; попробуйте другой иероглиф.</li>
+                        <li><b>Нет звука</b> — проверьте режим «Без звука» и громкость; озвучка работает через системный синтезатор речи с голосом <code>zh-CN</code>.</li>
+                        <li><b>Не обновилась иконка или старая версия</b> — закройте приложение и откройте сайт в браузере, обновите страницу (на Android: «Настройки → Приложения → Каллиграфия → Очистить кэш»), затем установите заново.</li>
+                        <li><b>Сброс прогресса</b> — приложение не сохраняет прогресс; «⟲ сброс» очищает текущий иероглиф.</li>
+                    </ul>
+                    <div class="note">Ссылка на проект: <code>https://github.com/meledych2222-pixel/Hanzi</code><br>Полная инструкция также находится в файле <code>README.md</code> репозитория.</div>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <div>
+                    <div class="install-status" id="installStatus"></div>
+                    <button class="install-btn" id="installBtn" type="button">📲 Установить приложение</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         // ============================================================
         // ОСНОВНАЯ ЛОГИКА
@@ -448,6 +790,7 @@
         let drawing = false;
         let lx = 0,
             ly = 0;
+        let audioCtx = null;
 
         const $ = id => document.getElementById(id);
         const hw = $('hw');
@@ -569,7 +912,8 @@
 
         function playSound(type) {
             try {
-                const ctx = new(window.AudioContext || window.webkitAudioContext)();
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const ctx = audioCtx;
                 if (ctx.state === 'suspended') ctx.resume();
                 const now = ctx.currentTime;
                 if (type === 'ok') {
@@ -898,6 +1242,107 @@
                 drawCtx = initDraw();
             }, 300);
         };
+
+        // ============================================================
+        // ВСТРОЕННАЯ ИНСТРУКЦИЯ И УСТАНОВКА (PWA)
+        // ============================================================
+        const helpModal = $('helpModal');
+        const helpBtn = $('helpBtn');
+        const closeHelpBtn = $('closeHelpBtn');
+        const installBtn = $('installBtn');
+        const installStatus = $('installStatus');
+        const tabs = Array.from(document.querySelectorAll('.tab'));
+        const panels = Array.from(document.querySelectorAll('.tab-panel'));
+        let deferredInstallPrompt = null;
+
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+
+        function selectTab(name) {
+            tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+            panels.forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+            $('helpBody').scrollTop = 0;
+        }
+
+        function openHelp(tabName) {
+            helpModal.classList.add('open');
+            selectTab(tabName || (isIOS ? 'iphone' : 'android'));
+        }
+
+        function closeHelp() {
+            helpModal.classList.remove('open');
+        }
+
+        helpBtn.onclick = () => openHelp();
+        closeHelpBtn.onclick = closeHelp;
+        helpModal.addEventListener('click', e => {
+            if (e.target === helpModal) closeHelp();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && helpModal.classList.contains('open')) closeHelp();
+        });
+        tabs.forEach(t => t.onclick = () => selectTab(t.dataset.tab));
+
+        function updateInstallUI() {
+            if (isStandalone) {
+                installBtn.textContent = '✅ Приложение уже установлено';
+                installBtn.disabled = true;
+                installStatus.textContent = 'Вы запустили установленную версию';
+            } else if (deferredInstallPrompt) {
+                installBtn.textContent = '📲 Установить приложение';
+                installStatus.textContent = 'Нажмите, чтобы добавить иконку на главный экран';
+            } else if (isIOS) {
+                installBtn.textContent = '📖 Показать шаги для iPhone';
+                installStatus.textContent = 'На iOS: Safari → Поделиться ⬆️ → На экран «Домой»';
+            } else {
+                installBtn.textContent = '📖 Как установить на телефон';
+                installStatus.textContent = 'Откройте сайт в Chrome на Android для установки';
+            }
+        }
+
+        installBtn.onclick = async () => {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const result = await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                installStatus.textContent = result.outcome === 'accepted'
+                    ? '✅ Установка началась!' : 'Установка отменена';
+                updateInstallUI();
+                return;
+            }
+            selectTab(isIOS ? 'iphone' : 'android');
+            installStatus.textContent = isIOS
+                ? 'Следуйте шагам выше в Safari'
+                : 'Следуйте шагам выше в Chrome';
+        };
+
+        window.addEventListener('beforeinstallprompt', e => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            updateInstallUI();
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            updateInstallUI();
+            showFloat('🎉 Приложение установлено!');
+        });
+        updateInstallUI();
+
+        // Открываем инструкцию по ярлыку меню («?help=1»)
+        if (new URLSearchParams(location.search).get('help') === '1') {
+            openHelp();
+        }
+
+        // Регистрация Service Worker: офлайн-режим и установка на Android
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => {
+                    console.warn('Service Worker не зарегистрирован:', err);
+                });
+            });
+        }
 
         console.log('✅ Каллиграфия загружена!');
         console.log('🖌️ Синий маркер + черты с подсказками');
